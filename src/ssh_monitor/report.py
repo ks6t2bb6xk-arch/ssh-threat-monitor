@@ -87,7 +87,7 @@ h1{font-size:clamp(26px,4vw,40px);margin:8px 0;font-weight:650;letter-spacing:-.
 </style>
 </head>
 <body><main>
-<header><div><div class="eyebrow">Detection engineering / V1.5</div><h1>SSH Threat Monitor</h1><p class="muted">Authentication signals, connected into an investigation.</p></div><span class="tag">OFFLINE · SINGLE HOST</span></header>
+<header><div><div class="eyebrow">Detection engineering / v0.2.0</div><h1>SSH Threat Monitor</h1><p class="muted">Authentication signals, connected into an investigation.</p></div><span class="tag">OFFLINE · SINGLE HOST</span></header>
 <section class="stats" aria-label="Processing and severity summary"><div class="stat"><span>PARSED EVENTS</span><strong>__PARSED__</strong></div><div class="stat"><span>SKIPPED LINES</span><strong>__SKIPPED__</strong></div><div class="stat"><span>TOTAL ALERTS</span><strong>__TOTAL__</strong></div>__COUNTS__</section>
 <div class="rule"><span>Failure threshold <b>__THRESHOLD__ attempts / __WINDOW__s</b></span><span>Success correlation <b>__CORRELATION_WINDOW__s</b></span><span>Timestamps <b>UTC</b></span></div>
 <section aria-label="Alert filters" class="filters"><label>Source IP<input id="ip" type="search" placeholder="Search IPv4 or IPv6" autocomplete="off"></label><label>Severity<select id="severity"><option value="">All severities</option><option>MEDIUM</option><option>HIGH</option><option>CRITICAL</option></select></label><label>Detection<select id="type"><option value="">All detections</option><option value="brute_force">Brute force</option><option value="successful_login_after_brute_force">Successful login after brute force</option></select></label></section>

@@ -4,7 +4,7 @@
 
 SSH Threat Monitor is a small Python tool for studying SSH detection engineering. It reads Linux `sshd` authentication logs from a file, normalizes supported lines into `AuthEvent` objects, detects bursts of failed authentication by source IP, correlates subsequent successful logins, and emits terminal alerts, JSON Lines incidents, and optional standalone HTML reports. It does not block IP addresses.
 
-**Status: V1.5 complete** (package version `0.1.5`). Brute-force detection, successful-login correlation, bounded evidence, schema v2 JSONL, and an offline analyst report are implemented. Python 3.11+; no third-party runtime dependencies.
+**Status: v0.2.0**, feature-complete; only fixes are planned (see the [changelog](CHANGELOG.md)). Brute-force detection, successful-login correlation, bounded evidence, schema v2 JSONL, and an offline analyst report are implemented. Python 3.11+; no third-party runtime dependencies.
 
 ![Offline analyst report with a suspicious successful login and evidence timeline](docs/images/v1.5-report-desktop.jpg)
 
@@ -24,7 +24,7 @@ The parser handles log formats and IP validation. The detector consumes events o
 
 ## Detection Logic
 
-The detector counts failed `password` and `publickey` authentication attempts per source IP in a sliding window. With `--threshold 10 --window 60`, the tenth failure within 60 seconds triggers an alert. An event exactly 60 seconds old remains in the window; older events expire. Source IPs are tracked independently.
+The detector counts failed `password`, `publickey`, and `keyboard-interactive` authentication attempts per source IP in a sliding window. With `--threshold 10 --window 60`, the tenth failure within 60 seconds triggers an alert. An event exactly 60 seconds old remains in the window; older events expire. Source IPs are tracked independently.
 
 `Invalid user` and `maximum authentication attempts exceeded` lines are parsed as context but do not increase the failure count. This prevents an `Invalid user` line and the following `Failed password for invalid user` line from counting as two attempts. Successful authentications do not add to brute-force counts; they can trigger a separate correlation alert. Events must arrive in nondecreasing timestamp order.
 
@@ -32,7 +32,7 @@ The detector counts failed `password` and `publickey` authentication attempts pe
 
 Once an IP reaches the failure threshold, the monitor retains a summary of its qualifying window. Every subsequent failure with the active count at or above the threshold refreshes the first/last failure times and attempt count, even when no new brute-force alert is emitted. A failed attempt below threshold does not refresh evidence. The summary survives expiration of the shorter brute-force window.
 
-A subsequent successful `password` or `publickey` login from the same IP within `--correlation-window` seconds (default **300**) emits **SSH Successful Login After Brute Force**. The exact boundary is included. Equal timestamps follow file order. Severity is HIGH, or CRITICAL if the preceding episode had already emitted a CRITICAL brute-force alert. The retained severity is the highest emitted in that episode; the failure count describes the latest qualifying window, not all attempts in the episode.
+A subsequent successful `password`, `publickey`, or `keyboard-interactive` login from the same IP within `--correlation-window` seconds (default **300**) emits **SSH Successful Login After Brute Force**. The exact boundary is included. Equal timestamps follow file order. Severity is HIGH, or CRITICAL if the preceding episode had already emitted a CRITICAL brute-force alert. The retained severity is the highest emitted in that episode; the failure count describes the latest qualifying window, not all attempts in the episode.
 
 Only the first successful login in an attack episode emits a correlation alert. Continuing failures do not rearm a consumed episode. A new episode starts when the active failure count falls below threshold and subsequently reaches it again. Expired summaries are removed on new events; consumed markers remain while the same episode is above threshold to prevent duplicate alerts even with a very short correlation window. At most 4,096 summaries are retained; exhaustion is an explicit error.
 
@@ -48,7 +48,7 @@ Only the first **1,000** alerts are retained for HTML details. Counters cover th
 
 ## Supported Log Formats
 
-The parser recognizes lines logged by `sshd`, or by `sshd-session` and `sshd-auth` in newer OpenSSH releases ([9.8 split the server](https://www.openssh.org/txt/release-9.8)), containing `Failed password`, `Failed password for invalid user`, `Invalid user`, `Failed publickey`, `maximum authentication attempts exceeded`, `Accepted password`, and `Accepted publickey`. It validates IPv4 and IPv6 addresses with Python's `ipaddress` module. Unsupported or malformed lines are skipped; `--verbose` reports the total skipped count. If no line in a non-empty file is recognized, a warning is always printed to stderr; the exit status stays 0.
+The parser recognizes lines logged by `sshd`, or by `sshd-session` and `sshd-auth` in newer OpenSSH releases ([9.8 split the server](https://www.openssh.org/txt/release-9.8)), containing `Failed password`, `Failed password for invalid user`, `Invalid user`, `Failed publickey`, `maximum authentication attempts exceeded`, `Accepted password`, and `Accepted publickey`. `Failed` and `Accepted` lines for `keyboard-interactive` (including `keyboard-interactive/pam`) are recognized too. A syslog line such as `message repeated 5 times: [ Failed password … ]` counts as five attempts, all at that line's timestamp. It validates IPv4 and IPv6 addresses with Python's `ipaddress` module. Unsupported or malformed lines are skipped; `--verbose` reports the total skipped count. If no line in a non-empty file is recognized, a warning is always printed to stderr; the exit status stays 0.
 
 Supported prefixes are ISO 8601 with an explicit offset or `Z` (for example `2026-10-05T14:03:22Z`) and classic syslog (for example `Oct  5 14:03:22`). Classic syslog omits year and timezone, so provide both `--syslog-year` and `--syslog-timezone`; the CLI accepts `Z` or a fixed offset such as `+03:00`. Parsed times are converted to UTC. The parser does not infer year rollover, and local timestamps around daylight-saving transitions can remain ambiguous. Files with out-of-order events stop with an error.
 
@@ -203,8 +203,21 @@ Run this command from the repository root with the virtual environment active. T
 
 [Fail2Ban](https://github.com/fail2ban/fail2ban/blob/master/README.md) scans logs for repeated authentication errors and can ban source IPs through firewall rules. SSH Threat Monitor is a learning project focused on event normalization, correlation, severity, and incident output. It deliberately has no automatic blocking and is not a replacement for host protection.
 
+## Tested on real logs
+
+On 2026-12-25 the parser was run on logs from two real servers. The logs are not published; only the counts are.
+
+| Source | Authentication lines in the log | Before v0.2.0 | v0.2.0 |
+| --- | ---: | --- | --- |
+| OpenSSH 10.5 on macOS, loopback only, with test logins made for this check | 19 | 0 parsed, 0 alerts | 19 parsed, 2 alerts |
+| OpenSSH 9.6 on Ubuntu 24.04, ordinary logins only | 6 | 6 parsed, 0 alerts | 6 parsed, 0 alerts |
+
+The first log held 13 failed logins followed by a successful one, so one brute-force and one correlation alert were expected. See the [validation notes](docs/validation-v0.2.0.md) for the method and what it does not cover.
+
 ## Limitations
 
+- **Slow attacks are missed.** Only failures inside the window count. With the default settings, one attempt every 7 seconds never reaches 10 failures in 60 seconds and never raises an alert. A longer `--window` helps, at the cost of more false positives.
+- **IPv6 sources are tracked per address, not per network.** One attacker can rotate addresses within a /64 to stay below the threshold. More than 4,096 active addresses stop the run with an error.
 - Detection is based on source IP. Distributed brute-force and password-spraying patterns across many addresses may be missed; shared or NATed addresses can also create false positives.
 - Only the documented `sshd` line patterns and timestamp prefixes are supported. Other Linux distributions, OpenSSH versions, or log configurations may emit different lines that are skipped.
 - Classic syslog year rollover and daylight-saving ambiguity require external context. Out-of-order input is rejected rather than reordered.
@@ -213,7 +226,11 @@ Run this command from the repository root with the virtual environment active. T
 
 ## Future Improvements
 
-V2 candidates include real-time `--watch`, explicit multi-host identity, account-aware correlation, `journalctl`, notifications, GeoIP/ASN, threat intelligence, a hosted dashboard, and deployment packaging. These are outside V1.5.
+V2 candidates include real-time `--watch`, explicit multi-host identity, account-aware correlation, `journalctl`, notifications, GeoIP/ASN, threat intelligence, a hosted dashboard, and deployment packaging. These are outside this version.
+
+## AI assistance
+
+This project was developed with AI coding assistants (Claude Code and Codex). The tests and validation notes in this repository show what was checked.
 
 ## License
 

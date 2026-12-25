@@ -113,17 +113,17 @@ def main(argv: list[str] | None = None) -> int:
                         skipped_count += 1
                         continue
                     parsed_count += 1
-                    alert = detector.process(event)
+                    alerts = [alert for _ in range(event.repeat_count)
+                              if (alert := detector.process(event)) is not None]
                 except (ValueError, StateCapacityError) as exc:
                     raise ValueError(f"line {line_number}: {exc}") from exc
-                if alert is None:
-                    continue
-                print(format_terminal_alert(alert))
-                alert_count += 1
-                if report is not None:
-                    report.add(alert)
-                if incident_file is not None:
-                    incident_file.write(json.dumps(alert_to_incident(alert), ensure_ascii=True) + "\n")
+                for alert in alerts:
+                    print(format_terminal_alert(alert))
+                    alert_count += 1
+                    if report is not None:
+                        report.add(alert)
+                    if incident_file is not None:
+                        incident_file.write(json.dumps(alert_to_incident(alert), ensure_ascii=True) + "\n")
         if report is not None:
             publish_report(args.html_output, report.render(
                 parsed=parsed_count, skipped=skipped_count,

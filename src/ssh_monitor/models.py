@@ -20,6 +20,10 @@ def _require_ip_address(value: IPAddress, field_name: str) -> None:
         raise TypeError(f"{field_name} must be an IPv4Address or IPv6Address")
 
 
+# Methods whose log lines are parsed and may appear in correlation evidence.
+AUTH_METHODS = ("password", "publickey", "keyboard-interactive")
+
+
 class AuthOutcome(str, Enum):
     """The result of an SSH authentication attempt."""
 
@@ -49,6 +53,9 @@ class AuthEvent:
 
     ``username`` is untrusted log content. Output adapters must sanitize it.
     ``auth_method`` is None when the log line does not identify a method.
+    ``repeat_count`` is above 1 when one log line stands for several identical
+    messages. Detectors count one attempt per ``process()`` call, so callers
+    submit the event once per repetition.
     """
 
     timestamp: datetime
@@ -57,6 +64,7 @@ class AuthEvent:
     outcome: AuthOutcome
     auth_method: str | None
     kind: AuthEventKind = AuthEventKind.AUTH_ATTEMPT
+    repeat_count: int = 1
 
     def __post_init__(self) -> None:
         _require_aware_datetime(self.timestamp, "timestamp")
@@ -69,6 +77,8 @@ class AuthEvent:
             raise TypeError("auth_method must be a string or None")
         if not isinstance(self.kind, AuthEventKind):
             raise TypeError("kind must be an AuthEventKind")
+        if isinstance(self.repeat_count, bool) or not isinstance(self.repeat_count, int) or self.repeat_count < 1:
+            raise ValueError("repeat_count must be a positive integer")
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,8 +96,8 @@ class CorrelationEvidence:
         _require_aware_datetime(self.success_at, "success_at")
         if self.success_at < self.last_failure_at:
             raise ValueError("success_at must not precede last_failure_at")
-        if self.auth_method not in ("password", "publickey"):
-            raise ValueError("auth_method must be password or publickey")
+        if self.auth_method not in AUTH_METHODS:
+            raise ValueError(f"auth_method must be one of {', '.join(AUTH_METHODS)}")
         if self.successful_username is not None and not isinstance(self.successful_username, str):
             raise TypeError("successful_username must be a string or None")
         if isinstance(self.window_seconds, bool) or not isinstance(self.window_seconds, int) or self.window_seconds < 1:
