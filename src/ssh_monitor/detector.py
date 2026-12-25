@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from ipaddress import IPv4Address, IPv6Address
 
-from .models import Alert, AuthEvent, AuthEventKind, AuthOutcome, CorrelationEvidence, Severity
+from .models import AUTH_METHODS, Alert, AuthEvent, AuthEventKind, AuthOutcome, CorrelationEvidence, Severity
 
 
 _PRIVILEGED_USERS = frozenset({"root", "admin", "administrator"})
@@ -222,7 +222,7 @@ class SSHThreatDetector:
                 self._summaries[event.source_ip] = _AttackSummary(episode, evidence, consumed)
             return alert
         summary = self._summaries.get(event.source_ip)
-        if summary is None or summary.consumed or event.auth_method not in ("password", "publickey"):
+        if summary is None or summary.consumed or event.auth_method not in AUTH_METHODS:
             return alert
         if event.timestamp - summary.alert.last_seen > self._correlation_window:
             return alert

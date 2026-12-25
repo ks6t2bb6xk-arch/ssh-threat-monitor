@@ -75,6 +75,41 @@ class CLITests(unittest.TestCase):
         self.assertIn("parsed=47 skipped=0 alerts=6", new.stderr)
         self.assertEqual((new.stdout, new.stderr), (old.stdout, old.stderr))
 
+    def test_repeated_failures_reach_the_threshold(self) -> None:
+        failure = "Failed password for alice from 203.0.113.10 port 22 ssh2"
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            log_path = Path(temporary_directory) / "repeated.log"
+            for repeats, alerts in ((8, 0), (9, 1)):
+                with self.subTest(repeats=repeats):
+                    log_path.write_text(
+                        f"2026-10-05T14:00:00Z host sshd[1]: {failure}\n"
+                        f"2026-10-05T14:00:05Z host sshd[1]: message repeated {repeats} times: [ {failure}]\n"
+                    )
+                    result = run_cli("--file", str(log_path), "--verbose")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn(f"parsed=2 skipped=0 alerts={alerts}", result.stderr)
+
+    def test_keyboard_interactive_success_is_correlated(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            log_path = Path(temporary_directory) / "pam.log"
+            output = Path(temporary_directory) / "incidents.jsonl"
+            lines = [
+                f"2026-10-05T14:00:{second:02d}Z host sshd-session[1]: Failed keyboard-interactive/pam "
+                "for alice from 203.0.113.10 port 22 ssh2"
+                for second in range(10)
+            ]
+            lines.append(
+                "2026-10-05T14:00:10Z host sshd-session[1]: Accepted keyboard-interactive/pam "
+                "for alice from 203.0.113.10 port 22 ssh2"
+            )
+            log_path.write_text("\n".join(lines) + "\n")
+            result = run_cli("--file", str(log_path), "--json-output", str(output))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            incidents = [json.loads(line) for line in output.read_text().splitlines()]
+        self.assertEqual([item["detection_type"] for item in incidents],
+                         ["brute_force", "successful_login_after_brute_force"])
+        self.assertEqual(incidents[1]["correlation"]["auth_method"], "keyboard-interactive")
+
     def test_warns_when_no_line_was_recognized(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             log_path = Path(temporary_directory) / "other.log"

@@ -116,6 +116,43 @@ class ParserTests(unittest.TestCase):
                             parse_line(line, syslog_year=2026, syslog_timezone=timezone.utc), expected
                         )
 
+    def test_keyboard_interactive_attempts(self) -> None:
+        for result, outcome in (("Failed", AuthOutcome.FAILURE), ("Accepted", AuthOutcome.SUCCESS)):
+            for method in ("keyboard-interactive/pam", "keyboard-interactive"):
+                with self.subTest(result=result, method=method):
+                    event = self.parse_syslog(f"{result} {method} for root from 203.0.113.10 port 50123 ssh2")
+                    self.assertEqual(event.outcome, outcome)
+                    self.assertEqual(event.auth_method, "keyboard-interactive")
+                    self.assertEqual(event.kind, AuthEventKind.AUTH_ATTEMPT)
+
+    def test_unfinished_keyboard_interactive_is_not_an_attempt(self) -> None:
+        for message in (
+            "Postponed keyboard-interactive for root from 203.0.113.10 port 50123 ssh2 [preauth]",
+            "error: PAM: Authentication failure for root from 203.0.113.10",
+        ):
+            with self.subTest(message=message):
+                self.assertIsNone(self.parse_syslog(message))
+
+    def test_repeated_message_keeps_its_count(self) -> None:
+        message = "Failed password for invalid user guest from 203.0.113.10 port 50123 ssh2"
+        event = self.parse_syslog(f"message repeated 5 times: [ {message}]")
+        self.assertEqual(event.username, "guest")
+        self.assertEqual(event.source_ip, ip_address("203.0.113.10"))
+        self.assertEqual(event.repeat_count, 5)
+        self.assertEqual(self.parse_syslog(message).repeat_count, 1)
+
+    def test_invalid_repeated_messages_are_skipped(self) -> None:
+        inner = "Failed password for root from 203.0.113.10 port 50123 ssh2"
+        for message in (
+            f"message repeated 0 times: [ {inner}]",
+            f"message repeated 9999999 times: [ {inner}]",
+            f"message repeated 2 times: [ {inner}",
+            f"message repeated 2 times: [ message repeated 2 times: [ {inner}]]",
+            "message repeated 2 times: [ Connection closed by 203.0.113.10]",
+        ):
+            with self.subTest(message=message):
+                self.assertIsNone(self.parse_syslog(message))
+
     def test_other_process_names_are_skipped(self) -> None:
         message = "Failed password for root from 203.0.113.10 port 50123 ssh2"
         for name in ("sshd-other", "sshd-sessionx", "sshd-", "xsshd", "sudo"):

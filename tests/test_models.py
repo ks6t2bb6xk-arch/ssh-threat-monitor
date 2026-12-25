@@ -25,6 +25,11 @@ class AuthEventTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "timezone-aware"):
             AuthEvent(NOW.replace(tzinfo=None), ip_address("203.0.113.10"), "root", AuthOutcome.FAILURE, None)
 
+    def test_repeat_count_must_be_a_positive_integer(self) -> None:
+        for value in (0, -1, True, "2"):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "repeat_count"):
+                AuthEvent(NOW, ip_address("203.0.113.10"), "root", AuthOutcome.FAILURE, None, repeat_count=value)
+
     def test_event_is_immutable(self) -> None:
         event = AuthEvent(NOW, ip_address("203.0.113.10"), "root", AuthOutcome.FAILURE, None)
         with self.assertRaises(FrozenInstanceError):

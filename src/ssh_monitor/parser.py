@@ -18,8 +18,10 @@ _ISO_PREFIX = re.compile(
     r"^(?P<stamp>\d{4}-\d{2}-\d{2}T\S+)\s+\S+\s+"
     rf"{_PROCESS}\s*(?P<message>.*)$"
 )
+# rsyslog and other syslog daemons can collapse identical consecutive messages.
+_REPEATED = re.compile(r"^message repeated (?P<count>[1-9]\d{0,5}) times: \[ ?(?P<message>.*)\]$")
 _AUTHENTICATION = re.compile(
-    r"^(?P<result>Failed|Accepted) (?P<method>password|publickey) "
+    r"^(?P<result>Failed|Accepted) (?P<method>password|publickey|keyboard-interactive)(?:/\S+)? "
     r"for (?:invalid user )?(?P<username>.+) from (?P<ip>\S+)"
     r"(?: port \d+)?(?:\s+.*)?$"
 )
@@ -95,6 +97,12 @@ def parse_line(
         return None
     timestamp, message = parsed
 
+    repeat_count = 1
+    repeated = _REPEATED.match(message)
+    if repeated:
+        repeat_count = int(repeated.group("count"))
+        message = repeated.group("message")
+
     auth_match = _AUTHENTICATION.match(message)
     if auth_match:
         outcome = AuthOutcome.SUCCESS if auth_match.group("result") == "Accepted" else AuthOutcome.FAILURE
@@ -123,4 +131,5 @@ def parse_line(
         outcome=outcome,
         auth_method=method,
         kind=kind,
+        repeat_count=repeat_count,
     )
