@@ -134,6 +134,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
+    if skipped_count and not parsed_count:
+        print(
+            f"warning: none of the {skipped_count} lines were recognized as supported sshd "
+            "events; no alerts does not mean the log is clean",
+            file=sys.stderr,
+        )
     if args.verbose:
         print(
             f"parsed={parsed_count} skipped={skipped_count} alerts={alert_count}",

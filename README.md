@@ -48,7 +48,7 @@ Only the first **1,000** alerts are retained for HTML details. Counters cover th
 
 ## Supported Log Formats
 
-The parser recognizes `sshd` lines containing `Failed password`, `Failed password for invalid user`, `Invalid user`, `Failed publickey`, `maximum authentication attempts exceeded`, `Accepted password`, and `Accepted publickey`. It validates IPv4 and IPv6 addresses with Python's `ipaddress` module. Unsupported or malformed lines are skipped; `--verbose` reports the total skipped count.
+The parser recognizes lines logged by `sshd`, or by `sshd-session` and `sshd-auth` in newer OpenSSH releases ([9.8 split the server](https://www.openssh.org/txt/release-9.8)), containing `Failed password`, `Failed password for invalid user`, `Invalid user`, `Failed publickey`, `maximum authentication attempts exceeded`, `Accepted password`, and `Accepted publickey`. It validates IPv4 and IPv6 addresses with Python's `ipaddress` module. Unsupported or malformed lines are skipped; `--verbose` reports the total skipped count. If no line in a non-empty file is recognized, a warning is always printed to stderr; the exit status stays 0.
 
 Supported prefixes are ISO 8601 with an explicit offset or `Z` (for example `2026-10-05T14:03:22Z`) and classic syslog (for example `Oct  5 14:03:22`). Classic syslog omits year and timezone, so provide both `--syslog-year` and `--syslog-timezone`; the CLI accepts `Z` or a fixed offset such as `+03:00`. Parsed times are converted to UTC. The parser does not infer year rollover, and local timestamps around daylight-saving transitions can remain ambiguous. Files with out-of-order events stop with an error.
 

@@ -98,6 +98,32 @@ class ParserTests(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertIsNone(parse_line(line, syslog_year=2026, syslog_timezone=timezone.utc))
 
+    def test_split_openssh_process_names_match_sshd(self) -> None:
+        # OpenSSH 9.8+ logs authentication from sshd-session instead of sshd.
+        messages = (
+            "Failed password for root from 203.0.113.10 port 50123 ssh2",
+            "Accepted publickey for alice from 2001:db8::10 port 50123 ssh2",
+            "Invalid user guest from 203.0.113.10 port 50123",
+        )
+        for prefix in (SYSLOG_PREFIX, ISO_PREFIX):
+            for message in messages:
+                expected = parse_line(prefix + message, syslog_year=2026, syslog_timezone=timezone.utc)
+                self.assertIsNotNone(expected)
+                for tag in ("sshd-session[123]:", "sshd-session:", "sshd-auth[123]:"):
+                    with self.subTest(prefix=prefix, message=message, tag=tag):
+                        line = prefix.replace("sshd[123]:", tag) + message
+                        self.assertEqual(
+                            parse_line(line, syslog_year=2026, syslog_timezone=timezone.utc), expected
+                        )
+
+    def test_other_process_names_are_skipped(self) -> None:
+        message = "Failed password for root from 203.0.113.10 port 50123 ssh2"
+        for name in ("sshd-other", "sshd-sessionx", "sshd-", "xsshd", "sudo"):
+            for prefix in (SYSLOG_PREFIX, ISO_PREFIX):
+                with self.subTest(name=name, prefix=prefix):
+                    line = prefix.replace("sshd[123]", f"{name}[123]") + message
+                    self.assertIsNone(parse_line(line, syslog_year=2026, syslog_timezone=timezone.utc))
+
     def test_username_is_not_sanitized_by_parser(self) -> None:
         event = self.parse_syslog("Invalid user bad\x1b[31mname from 203.0.113.10 port 50123")
         self.assertEqual(event.username, "bad\x1b[31mname")
