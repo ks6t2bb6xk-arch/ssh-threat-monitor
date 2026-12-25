@@ -64,6 +64,30 @@ class CLITests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "")
 
+    def test_sshd_session_log_gives_same_result_as_sshd(self) -> None:
+        demo = EXAMPLES / "portfolio_demo.log"
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            log_path = Path(temporary_directory) / "session.log"
+            log_path.write_text(demo.read_text().replace(" sshd[", " sshd-session["))
+            old = run_cli("--file", str(demo), "--verbose")
+            new = run_cli("--file", str(log_path), "--verbose")
+        self.assertEqual(new.returncode, 0, new.stderr)
+        self.assertIn("parsed=47 skipped=0 alerts=6", new.stderr)
+        self.assertEqual((new.stdout, new.stderr), (old.stdout, old.stderr))
+
+    def test_warns_when_no_line_was_recognized(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            log_path = Path(temporary_directory) / "other.log"
+            log_path.write_text("not an sshd line\nanother line\n")
+            unrecognized = run_cli("--file", str(log_path))
+            log_path.write_text("")
+            empty = run_cli("--file", str(log_path))
+        self.assertEqual(unrecognized.returncode, 0)
+        self.assertEqual(unrecognized.stdout, "")
+        self.assertIn("warning: none of the 2 lines", unrecognized.stderr)
+        self.assertEqual(empty.stderr, "")
+        self.assertEqual(run_cli("--file", str(EXAMPLES / "normal_auth.log")).stderr, "")
+
     def test_syslog_requires_explicit_context(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             log_path = Path(temporary_directory) / "auth.log"

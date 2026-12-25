@@ -7,13 +7,16 @@ from ipaddress import ip_address
 from .models import AuthEvent, AuthEventKind, AuthOutcome
 
 
+# OpenSSH 9.8 moved per-connection logging from sshd to sshd-session; newer
+# releases also ship an sshd-auth process.
+_PROCESS = r"sshd(?:-session|-auth)?(?:\[\d+\])?:"
 _SYSLOG_PREFIX = re.compile(
     r"^(?P<month>[A-Z][a-z]{2})\s+(?P<day>\d{1,2}) "
-    r"(?P<clock>\d{2}:\d{2}:\d{2})\s+\S+\s+sshd(?:\[\d+\])?:\s*(?P<message>.*)$"
+    rf"(?P<clock>\d{{2}}:\d{{2}}:\d{{2}})\s+\S+\s+{_PROCESS}\s*(?P<message>.*)$"
 )
 _ISO_PREFIX = re.compile(
     r"^(?P<stamp>\d{4}-\d{2}-\d{2}T\S+)\s+\S+\s+"
-    r"sshd(?:\[\d+\])?:\s*(?P<message>.*)$"
+    rf"{_PROCESS}\s*(?P<message>.*)$"
 )
 _AUTHENTICATION = re.compile(
     r"^(?P<result>Failed|Accepted) (?P<method>password|publickey) "
